@@ -23,7 +23,12 @@
  * without a deliberate second one.
  */
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+// Gesture-handler's Pressable, not react-native's: the sheet's own
+// TapGestureHandler/PanGestureHandler intercept react-native Pressables inside a
+// BottomSheetView on Android, so only the first row responds. This one is wired
+// into the same gesture system as the sheet.
+import { Pressable } from 'react-native-gesture-handler';
 import { Sheet } from '@/components/ui/Sheet';
 import {
   Reply,
