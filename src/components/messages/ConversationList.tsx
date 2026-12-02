@@ -70,7 +70,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
   );
 
   return (
-    <div className="w-full md:w-80 lg:w-96 md:border-r border-zinc-200 dark:border-zinc-800 flex-col min-h-0 bg-zinc-50/50 dark:bg-zinc-900/50">
+    <div className="w-full md:w-80 lg:w-96 md:border-r border-zinc-200 dark:border-zinc-800 flex flex-col h-full min-h-0 bg-zinc-50/50 dark:bg-zinc-900/50">
       <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2 flex-shrink-0 bg-white dark:bg-zinc-900">
         {onBack && (
           <button
@@ -142,7 +142,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
         </div>
       </div>
 
-      <div className="overflow-y-auto flex-1">
+      <div className="overflow-y-auto flex-1 min-h-0">
         {loading ? (
           <div className="p-4 space-y-3">
             {Array.from({ length: 5 }).map((_, i) => (

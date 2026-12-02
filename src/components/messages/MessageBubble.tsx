@@ -93,7 +93,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         onPointerLeave={cancelPress}
         onPointerCancel={cancelPress}
         onContextMenuCapture={cancelPress}
-        className={`relative max-w-[82%] sm:max-w-[70%] rounded-2xl transition-shadow ${
+        className={`relative min-w-0 max-w-[82%] sm:max-w-[70%] overflow-hidden rounded-2xl transition-shadow ${
           grouped ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : mine ? 'rounded-br-md' : 'rounded-bl-md'
         } ${padded ? 'px-4 py-2.5' : 'p-1'} ${bubbleTone} ${
           highlighted ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900' : ''
@@ -124,7 +124,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         )}
 
         {deleted ? (
-          <p className="italic text-[13px] whitespace-pre-wrap break-words">Message deleted</p>
+          <p className="italic text-[13px] whitespace-pre-wrap break-words [overflow-wrap:anywhere]">Message deleted</p>
         ) : isImage ? (
           <MultiImage urls={urls} mine={mine} onOpen={onOpenLightbox} />
         ) : isVoice ? (
@@ -135,7 +135,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             mine={mine}
           />
         ) : (
-          <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{message.content}</p>
+          <p className="text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.content}</p>
         )}
 
         <div
@@ -195,7 +195,7 @@ const MultiImage: React.FC<{
   }
 
   return (
-    <div className="grid grid-cols-2 gap-1 w-56 sm:w-64">
+    <div className="grid grid-cols-2 gap-1 w-56 max-w-full sm:w-64">
       {urls.slice(0, 4).map((url, i) => (
         <button
           key={`${url}-${i}`}

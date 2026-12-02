@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Archive,
   ArchiveRestore,
@@ -15,6 +16,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import type { Conversation } from '../../types';
 import { BRAND_CONFIG } from '../../config/brand';
 import { formatPresence } from '../../services/presence';
+import { useDismiss } from '../ui/useDismiss';
 
 interface ChatHeaderProps {
   conversation: Conversation;
@@ -42,6 +44,39 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   onBlock,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState({ top: 0, right: 16 });
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  // The header has a backdrop blur, which makes it a stacking and containing
+  // context. An absolutely/fixed-positioned menu rendered inside it is both
+  // painted below later siblings (the message thread) and has its click-away
+  // layer bounded by the header. A body portal keeps the menu outside that
+  // context so it can float above the conversation regardless of the layout.
+  const menuPanelRef = useDismiss<HTMLDivElement>({
+    active: menuOpen,
+    onDismiss: () => setMenuOpen(false),
+    extraInsideRefs: [triggerRef],
+  });
+
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setMenuPos({
+        top: rect.bottom + 6,
+        right: Math.max(8, window.innerWidth - rect.right),
+      });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [menuOpen]);
+
   const other = conversation.participant;
 
   // Typing outranks presence: while someone is composing, that is the more
@@ -130,28 +165,32 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         </button>
 
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Conversation options"
           aria-expanded={menuOpen}
+          aria-haspopup="menu"
           className="p-2 rounded-lg text-zinc-500 hover:text-emerald-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
         >
           <ChevronDown className={`w-5 h-5 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
         </button>
       </div>
 
-      <AnimatePresence>
-        {menuOpen && (
-          <>
-            {/* Click-away layer. Separate from the menu so the menu is not
-                unmounted by its own click before the handler reads it. */}
-            <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+      {createPortal(
+        <AnimatePresence>
+          {menuOpen && (
             <motion.div
+              ref={menuPanelRef}
+              role="menu"
+              aria-label="Conversation options"
+              tabIndex={-1}
               initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.15 }}
-              className="absolute right-3 sm:right-6 top-full mt-1 z-20 w-60 bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 p-2 origin-top"
+              style={{ top: menuPos.top, right: menuPos.right, transformOrigin: 'top right' }}
+              className="fixed z-[60] w-60 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 p-2 outline-none"
             >
               <MenuItem
                 icon={conversation.pinnedAt ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
@@ -201,9 +240,10 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 }}
               />
             </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 };

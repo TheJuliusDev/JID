@@ -559,7 +559,7 @@ export const MessagingView: React.FC<MessagingViewProps> = ({
       className="h-dvh w-full min-h-0 flex bg-white dark:bg-zinc-900"
       style={chatHeight ? { height: chatHeight } : undefined}
     >
-      <div className={`${activeConversation ? 'hidden md:flex' : 'flex'}`}>
+      <div className={`${activeConversation ? 'hidden md:flex' : 'flex'} min-h-0 h-full w-full md:w-80 lg:w-96 flex-shrink-0`}>
         <ConversationList
           conversations={conversations}
           loading={conversationsLoading}
@@ -623,7 +623,11 @@ export const MessagingView: React.FC<MessagingViewProps> = ({
             )}
 
             <div className="relative flex-1 min-h-0 flex flex-col">
-              <div ref={threadRef} onScroll={handleThreadScroll} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-0.5">
+              <div
+                ref={threadRef}
+                onScroll={handleThreadScroll}
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 py-4 sm:px-6 sm:py-6 lg:px-8 space-y-0.5"
+              >
                 {loadingOlder && (
                   <div className="flex items-center justify-center gap-2 py-2 text-[11px] font-semibold text-zinc-400">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
