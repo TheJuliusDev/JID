@@ -151,9 +151,10 @@ async function canvasToBlob(
 /**
  * Upload one chat image to Cloudinary with real progress.
  *
- * Mirrors `uploadImage` in `cloudinary.ts` but adds a client-side
- * transformation so Cloudinary does not have to resize, and marks the delivery
- * as private-to-JID rather than a public listing asset.
+ * Mirrors `uploadImage` in `cloudinary.ts` for chat photos. The image is
+ * already downscaled by `compressImage`; Cloudinary's unsigned upload API
+ * rejects a `transformation` parameter with a 400, so the long-edge cap belongs
+ * on the delivery URL (or the upload preset), not the upload request.
  */
 export function uploadChatImage(
   file: File,
@@ -171,9 +172,6 @@ export function uploadChatImage(
     formData.append('file', file);
     formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
     formData.append('folder', 'jid/chat');
-    // Same long-edge cap as the client-side pass; belt and braces for any
-    // client that skipped compression.
-    formData.append('transformation', 'c_limit,w_1600,q_auto,f_webp');
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`);

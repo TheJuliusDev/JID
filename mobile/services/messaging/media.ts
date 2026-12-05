@@ -98,14 +98,18 @@ export interface MediaUploadResult {
 }
 
 /**
- * Cloudinary transformation appended to chat uploads.
+ * Cloudinary transformation applied to chat image delivery URLs.
  *
  * `c_limit` caps the long edge at 1600px and `q_auto` lets Cloudinary pick the
- * quality per image. Together they bound the payload without the app having to
- * decode and re-encode on a mid-range Android device, which is where a naive
- * client-side resize would show up as a visible stall.
+ * quality per image. It is applied to the returned URL rather than sent as an
+ * upload parameter: unsigned uploads reject `transformation` with a 400 and
+ * only accept the parameters in Cloudinary's allow-list.
  */
 const CHAT_TRANSFORM = 'c_limit,w_1600,q_auto:eco,f_auto';
+
+/** Inserts {@link CHAT_TRANSFORM} into a Cloudinary delivery URL. */
+const withChatTransform = (url: string): string =>
+  url.includes('/upload/') ? url.replace('/upload/', `/upload/${CHAT_TRANSFORM}/`) : url;
 
 const mimeFromUri = (uri: string): string => {
   const lower = uri.toLowerCase();
@@ -142,11 +146,10 @@ export async function uploadChatImage(
   form.append('upload_preset', env.cloudinaryUploadPreset);
   form.append('folder', 'jid/chat/images');
   form.append('context', 'source=jid-mobile|kind=chat');
-  form.append('transformation', CHAT_TRANSFORM);
 
   const parsed = await postToCloudinary('image/upload', form, options);
   return {
-    url: parsed.secure_url,
+    url: withChatTransform(parsed.secure_url),
     width: parsed.width,
     height: parsed.height,
   };
