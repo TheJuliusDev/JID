@@ -21,7 +21,13 @@ import { Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
 import { env } from '@/services/env';
-import { UploadError, MAX_IMAGE_BYTES, validateImage, MIN_CHAT_DIMENSION } from '@/services/cloudinary';
+import {
+  UploadError,
+  MAX_IMAGE_BYTES,
+  validateImage,
+  MIN_CHAT_DIMENSION,
+  appendImageFile,
+} from '@/services/cloudinary';
 
 /** Photos attach to a chat without the listing image-count ceiling. */
 export const MAX_CHAT_IMAGES = 4;
@@ -134,14 +140,8 @@ export async function uploadChatImage(
   validateImage(asset, { minDimension: MIN_CHAT_DIMENSION });
 
   const form = new FormData();
-  const uri =
-    Platform.OS === 'android' ? asset.uri.replace('file://', '') : asset.uri;
-
-  form.append('file', {
-    uri,
-    name: `jid-chat-${Date.now()}.${mimeFromAsset(asset)}`,
-    type: asset.mimeType ?? mimeFromUri(asset.uri),
-  } as unknown as Blob);
+  const fileName = `jid-chat-${Date.now()}.${mimeFromAsset(asset)}`;
+  await appendImageFile(form, asset, fileName);
 
   form.append('upload_preset', env.cloudinaryUploadPreset);
   form.append('folder', 'jid/chat/images');
@@ -173,17 +173,25 @@ export async function uploadVoiceClip(
   },
 ): Promise<MediaUploadResult> {
   const form = new FormData();
-  const cleanUri = Platform.OS === 'android' ? uri.replace('file://', '') : uri;
 
   // Expo's recorder on Android writes .m4a and on iOS .caf. Both are AAC in an
   // MP4 container, and Cloudinary infers the codec from the extension.
   const extension = uri.toLowerCase().endsWith('.caf') ? 'caf' : 'm4a';
+  const fileName = `jid-voice-${Date.now()}.${extension}`;
 
-  form.append('file', {
-    uri: cleanUri,
-    name: `jid-voice-${Date.now()}.${extension}`,
-    type: extension === 'caf' ? 'audio/x-caf' : 'audio/mp4',
-  } as unknown as Blob);
+  if (Platform.OS === 'web') {
+    // The browser's FormData needs a real Blob; the native `{ uri }` shape is
+    // stringified to "[object Object]" and rejected by Cloudinary.
+    const blob = await (await fetch(uri)).blob();
+    form.append('file', blob, fileName);
+  } else {
+    const cleanUri = Platform.OS === 'android' ? uri.replace('file://', '') : uri;
+    form.append('file', {
+      uri: cleanUri,
+      name: fileName,
+      type: extension === 'caf' ? 'audio/x-caf' : 'audio/mp4',
+    } as unknown as Blob);
+  }
 
   form.append('upload_preset', env.cloudinaryUploadPreset);
   form.append('folder', 'jid/chat/voice');

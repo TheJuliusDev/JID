@@ -115,6 +115,35 @@ const mimeFromAssetUri = (uri: string): string => {
   return 'image/jpeg';
 };
 
+/**
+ * Adds a picked image to a multipart body as a file part.
+ *
+ * Native React Native understands the `{ uri, name, type }` shape. The
+ * browser's `FormData` does not: it stringifies a plain object to
+ * `"[object Object]"`, which Cloudinary rejects with a 400 ("Invalid image
+ * file"). On web, send the real `File` Expo provides, falling back to fetching
+ * the blob/data URI.
+ */
+export async function appendImageFile(
+  form: FormData,
+  asset: ImagePicker.ImagePickerAsset,
+  fileName: string,
+): Promise<void> {
+  if (Platform.OS === 'web') {
+    const blob = asset.file ?? (await (await fetch(asset.uri)).blob());
+    form.append('file', blob, fileName);
+    return;
+  }
+
+  const uri = Platform.OS === 'android' ? asset.uri.replace('file://', '') : asset.uri;
+
+  form.append('file', {
+    uri,
+    name: fileName,
+    type: asset.mimeType ?? mimeFromAssetUri(asset.uri),
+  } as unknown as Blob);
+}
+
 /** Requests the photo-library permission and returns the user's picks. */
 export async function pickImages(maxCount: number): Promise<ImagePicker.ImagePickerAsset[]> {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -184,18 +213,8 @@ export async function uploadImage(
   validateImage(asset, { minDimension });
 
   const form = new FormData();
-  const uri =
-    Platform.OS === 'android'
-      ? asset.uri.replace('file://', '')
-      : asset.uri;
-
-  // React Native's FormData accepts this shape for a file part; the cast is the
-  // community-standard workaround for the missing lib.dom types.
-  form.append('file', {
-    uri,
-    name: `jid-${Date.now()}.${mimeFromAssetUri(asset.uri).split('/')[1]}`,
-    type: asset.mimeType ?? mimeFromAssetUri(asset.uri),
-  } as unknown as Blob);
+  const fileName = `jid-${Date.now()}.${mimeFromAssetUri(asset.uri).split('/')[1]}`;
+  await appendImageFile(form, asset, fileName);
 
   form.append('upload_preset', env.cloudinaryUploadPreset);
   form.append('folder', `jid/${folder}`);
