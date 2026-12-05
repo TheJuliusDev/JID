@@ -132,8 +132,8 @@ function TabBar({ state, navigation }: TabBarProps) {
         indicatorX={indicatorX}
       >
         {/* Left half: Home + Explore */}
-        <TabButton config={TABS[0]} focused={state.index === 0} onPress={() => press(state, navigation, 0)} />
-        <TabButton config={TABS[1]} focused={state.index === 1} onPress={() => press(state, navigation, 1)} />
+        <TabButton config={TABS[0]} focused={state.index === 0} onPress={() => press(state, navigation, router, 0)} />
+        <TabButton config={TABS[1]} focused={state.index === 1} onPress={() => press(state, navigation, router, 1)} />
 
         {/* Centre: the raised Post action */}
         <View style={styles.createSlot} pointerEvents="box-none">
@@ -144,10 +144,10 @@ function TabBar({ state, navigation }: TabBarProps) {
         <TabButton
           config={TABS[2]}
           focused={state.index === 2}
-          onPress={() => press(state, navigation, 2)}
+          onPress={() => press(state, navigation, router, 2)}
           badge={saved.length > 0 ? saved.length : undefined}
         />
-        <TabButton config={TABS[3]} focused={state.index === 3} onPress={() => press(state, navigation, 3)} />
+        <TabButton config={TABS[3]} focused={state.index === 3} onPress={() => press(state, navigation, router, 3)} />
       </TabDockBody>
     </View>
   );
@@ -247,11 +247,19 @@ function TabDockBody({
 /** Tab press: defer to any listener that wants to veto, then switch. */
 function press(
   state: TabBarProps['state'],
-  navigation: TabBarProps['navigation'],
+  navigation: TabBarProps['navigation'] | undefined,
+  router: ReturnType<typeof useRouter>,
   index: number,
 ): void {
   const route = state.routes[index];
   if (!route) return;
+  if (navigation == null) {
+    // navigation can be undefined on web dev builds during initial mount / route transitions.
+    // Fall back to router.push; emit is a react-navigation tab-bar optimization that other
+    // components may listen to, so we silently skip it when navigation is absent.
+    void router.push(route.name);
+    return;
+  }
   const event = navigation.emit({
     type: 'tabPress',
     target: route.key,
