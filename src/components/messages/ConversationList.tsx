@@ -195,7 +195,6 @@ export const ConversationList: React.FC<ConversationListProps> = ({
     </div>
   );
 };
-
 const ConversationRow: React.FC<{
   conversation: Conversation;
   selected: boolean;

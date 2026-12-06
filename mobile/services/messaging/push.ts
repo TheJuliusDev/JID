@@ -27,10 +27,14 @@
  *    one code path to get right instead of three.
  */
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
+import { isRunningInExpoGo } from 'expo';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
-import type { Notification, NotificationResponse } from 'expo-notifications';
+import type {
+  Notification,
+  NotificationBehavior,
+  NotificationResponse,
+} from 'expo-notifications';
 
 import { getSupabase } from '@/services/supabase';
 
@@ -42,6 +46,30 @@ const CHANNEL_NAME = 'Messages';
 const BANNER_SECONDS = 5;
 
 /**
+ * Expo Go cannot receive remote push notifications on Android (SDK 53+) and
+ * `expo-notifications` prints a pair of "not fully supported in Expo Go"
+ * warnings on import. Loading the module lazily keeps those warnings gone and
+ * lets the app run normally in Expo Go, while development/production builds keep
+ * the full push behaviour.
+ */
+const EXPO_GO_REASON =
+  'Message notifications need a development build. Expo Go cannot receive remote push notifications.';
+
+function getNotifications(): typeof import('expo-notifications') | null {
+  if (isRunningInExpoGo()) return null;
+  // Required lazily so Expo Go never evaluates (or warns about) the module.
+  return require('expo-notifications') as typeof import('expo-notifications');
+}
+
+/**
+ * The `expo-notifications` module, or `null` in Expo Go.
+ *
+ * Typed access through this constant means every call site is forced to handle
+ * the unsupported case rather than assuming the native module exists.
+ */
+const Notifications = getNotifications();
+
+/**
  * Foreground behaviour.
  *
  * Set at module scope because it must be in place before the app can receive a
@@ -51,14 +79,16 @@ const BANNER_SECONDS = 5;
  * looking at the screen and misses an incoming message has not really received
  * it.
  */
-Notifications.setNotificationHandler({
-  handleNotification: async (): Promise<Notifications.NotificationBehavior> => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+if (Notifications) {
+  Notifications.setNotificationHandler({
+    handleNotification: async (): Promise<NotificationBehavior> => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+}
 
 /** Where a notification tap should land. Mirrors the payload the Edge Function sends. */
 export interface MessagePushData {
@@ -106,13 +136,22 @@ function getProjectId(): string | undefined {
 /**
  * True when real push delivery is possible at all.
  *
- * Push needs a physical device: the Android emulator and iOS Simulator have no
- * push token, and asking for one there fails in a way that is easy to mistake
- * for a permissions problem. Detecting this lets the app say nothing at all
- * rather than showing a permission prompt that can never be satisfied.
+ * Push needs a real build, and a physical device: Expo Go on Android no longer
+ * ships remote notifications, and the Android emulator / iOS Simulator have no
+ * push token. Asking there fails in a way that is easy to mistake for a
+ * permissions problem, so detecting it lets the app say nothing at all rather
+ * than showing a prompt that can never be satisfied.
  */
 export function isPushSupported(): boolean {
-  return Device.isDevice;
+  return unsupportedReason() === null;
+}
+
+/** Why push cannot work here, or `null` when it can. */
+function unsupportedReason(): string | null {
+  if (isRunningInExpoGo()) return EXPO_GO_REASON;
+  if (!Device.isDevice) return 'Push notifications need a physical device.';
+  if (!Notifications) return 'Push notifications are unavailable in this build.';
+  return null;
 }
 
 /**
@@ -123,6 +162,7 @@ export function isPushSupported(): boolean {
  * is the fix. No-op on iOS, which has no channels.
  */
 export async function ensureChannel(): Promise<void> {
+  if (!Notifications) return;
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
       name: CHANNEL_NAME,
@@ -140,6 +180,7 @@ export async function getPermissionStatus(): Promise<{
   granted: boolean;
   canAskAgain: boolean;
 }> {
+  if (!Notifications) return { granted: false, canAskAgain: false };
   const current = await Notifications.getPermissionsAsync();
   return {
     granted: current.granted,
@@ -156,18 +197,16 @@ export async function getPermissionStatus(): Promise<{
  * repeatedly: once granted, later calls just refresh the registration.
  */
 export async function requestPermissionAndRegister(): Promise<PushState> {
-  if (!isPushSupported()) {
-    const state: PushState = {
-      status: 'unsupported',
-      reason: 'Push notifications need a physical device.',
-    };
+  const reason = unsupportedReason();
+  if (reason) {
+    const state: PushState = { status: 'unsupported', reason };
     emit(state);
     return state;
   }
 
   const existing = await getPermissionStatus();
   if (!existing.granted) {
-    const requested = await Notifications.requestPermissionsAsync();
+    const requested = await Notifications!.requestPermissionsAsync();
     if (!requested.granted) {
       // A first refusal is recoverable; a second one means iOS will never show
       // the prompt again and the user has to change it in Settings.
@@ -190,6 +229,15 @@ export async function requestPermissionAndRegister(): Promise<PushState> {
  * one overwriting the other — and signing out unregisters only this device's.
  */
 async function registerToken(): Promise<PushState> {
+  if (!Notifications) {
+    const state: PushState = {
+      status: 'unsupported',
+      reason: unsupportedReason() ?? EXPO_GO_REASON,
+    };
+    emit(state);
+    return state;
+  }
+
   const projectId = getProjectId();
 
   if (!projectId) {
@@ -258,7 +306,7 @@ export async function registerIfPermitted(): Promise<PushState> {
 export async function unregisterToken(): Promise<void> {
   try {
     const projectId = getProjectId();
-    if (!projectId || !isPushSupported()) return;
+    if (!Notifications || !projectId || !isPushSupported()) return;
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
     await getSupabase().rpc('unregister_push_token', { p_token: token });
   } catch {
@@ -323,6 +371,8 @@ export function resetPushDedupe(): void {
  * being handled twice.
  */
 export function attachNotificationHandlers(onOpen: (conversationId: string) => void): () => void {
+  if (!Notifications) return () => {};
+
   const handleResponse = (response: NotificationResponse | null) => {
     const data = readPushData(response?.notification ?? null);
     if (shouldHandlePush(data) && data?.conversationId) {
